@@ -3,3 +3,5 @@ __pycache__/
 data/*.db
 logs/
 .pytest_cache/
+.claude/
+relatorio/build/

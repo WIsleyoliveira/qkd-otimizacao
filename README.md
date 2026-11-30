@@ -46,20 +46,25 @@ O sistema faz os seguintes passos:
 
 ## 3. Validação com dados reais
 
-Os parâmetros vêm de experimentos publicados, compilados na Tabela I de Ma et al. (2005):
+Os parâmetros vêm de experimentos publicados e foram conferidos na Tabela 1 de Ma et al. (2005):
 
-| Dados | η_Bob | α (dB/km) | Y₀ | e_d | μ\* (50 km) | L_max |
-|---|---|---|---|---|---|---|
-| GYS (Gobby et al., 2004) | 4,5% | 0,21 | 1,7×10⁻⁶ | 3,3% | 0,479 | 142,2 km |
-| KTH (Bourennane et al., 1999) | 14,3% | 0,20 | 6×10⁻⁵ | 1% | 0,768 | 110,3 km |
+| Dados | η_Bob | α (dB/km) | Y₀ | e_d | Repetição | μ\* (50 km) | L_max |
+|---|---|---|---|---|---|---|---|
+| GYS (Gobby et al., 2004) | 0,045 | 0,21 | 1,7×10⁻⁶ | 3,3% | 2 MHz | 0,479 | 142,2 km |
+| KTH (Bourennane et al., 1999) | 0,143 | 0,20 | 4×10⁻⁴ | 1% | 0,1 MHz | 0,732 | 69,1 km |
 
-Com os dados GYS, o resultado reproduz o que o artigo reporta: μ\* ≈ 0,48 e alcance de ≈142 km.
-> Confira os parâmetros do conjunto KTH diretamente na Tabela I do artigo antes de citá-los no relatório.
+Comparação com os valores publicados no artigo para GYS:
+
+| Grandeza | Este trabalho | Ma et al. (2005) |
+|---|---|---|
+| μ\* (f = 1,22) | 0,479 | ≈ 0,48 |
+| μ\* (f = 1) | 0,544 | ≈ 0,54 |
+| L_max (decoy assintótico) | 142,21 km | 142,05 km (erro de 0,11%) |
 
 ## 4. Requisitos
 
 - Python 3.10+
-- Dependências listadas em `requirements.txt`: FastAPI, Uvicorn, SymPy, NumPy, pytest e httpx
+- Dependências listadas em `requirements.txt`: FastAPI, Uvicorn, SymPy, NumPy, pytest e httpx; para gerar o relatório, também matplotlib, reportlab, pypdf e Pillow
 
 ## 5. Instalação e execução
 
@@ -112,12 +117,23 @@ import sympy as sp
 sp.pprint(dR_simp); sp.pprint(mu_star_simp)
 ```
 
-## 8. Estrutura de arquivos e banco
+## 8. Relatório em PDF
+
+O relatório está em `relatorio/relatorio_qkd.pdf`. Ele é gerado por um script que recalcula todos os números e gráficos a partir do modelo:
+
+```bash
+python -m relatorio.gerar_relatorio
+```
+
+Para trocar os dados da capa (instituição, professor, autores), edite o dicionário `CAPA` no início de `relatorio/gerar_relatorio.py` e rode o comando de novo.
+
+## 9. Estrutura de arquivos e banco
 
 ```
 backend/  model.py (SymPy) · main.py (API) · db.py (SQLite) · selftest.py
 frontend/ index.html · app.js · style.css   (Chart.js + KaTeX via CDN)
 scripts/  experimentos_sympy.py
+relatorio/ gerar_relatorio.py · relatorio_qkd.pdf · figuras/
 tests/    test_model.py · test_api.py
 data/     qkd.db (SQLite) · experimentos.csv
 logs/     app.log
@@ -139,13 +155,13 @@ Tabela `simulacoes` (SQLite, `data/qkd.db`):
 O JSON exportado pode ser reimportado diretamente. Para importar, cada registro precisa de
 `nome, L_km, eta_bob, alpha, Y0, e_d, f, q, mu_otimo, R_otimo`.
 
-## 9. Tratamento de erros e logs
+## 10. Tratamento de erros e logs
 
 - As entradas são validadas pelo Pydantic e pelo `Params.validate()`. Uma entrada inválida devolve HTTP 422 com mensagem em português.
 - Quando a distância passa do limite, o sistema informa "sem chave segura" e mostra o alcance máximo.
 - Qualquer exceção é registrada em `logs/app.log` e devolvida como erro 500 amigável. Todas as requisições também são registradas.
 
-## 10. Limitações e trabalhos futuros
+## 11. Limitações e trabalhos futuros
 
 - O modelo é **assintótico** (chave infinita): não inclui efeitos de tamanho finito.
 - Os estados-isca são tratados como infinitos e ideais. Na prática se usam 2 ou 3 intensidades.

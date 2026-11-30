@@ -82,12 +82,16 @@ def t_simplificado_vs_completo():
 
 
 def t_dados_reais_gys():
-    """Validação com dados reais (GYS): μ*≈0,48 e distância máxima ≈142 km (Ma et al., 2005)."""
+    """Validação com dados reais (GYS) contra Ma et al. (2005): μ*≈0,48 (f=1,22), μ*≈0,54 (f=1), L_max=142,05 km."""
+    lit = PRESETS["GYS"]["literatura"]
     base = Params(**GYS)
-    m50, _ = optimal_rate_at(50, base)
+    m = simplified(base)["mu_star"]                       # Eq. (12) do artigo
+    m_f1 = simplified(Params(**{**GYS, "f": 1.0}))["mu_star"]
     Lmax = max_distance(base)
-    ok = 0.45 <= m50 <= 0.52 and 135 <= Lmax <= 150
-    return ok, f"μ*(50 km)={m50:.4f}; L_max={Lmax:.1f} km"
+    err_L = abs(Lmax - lit["L_max_km"]) / lit["L_max_km"]
+    ok = round(m, 2) == lit["mu_star"] and round(m_f1, 2) == lit["mu_star_f1"] and err_L < 0.01
+    return ok, (f"μ*={m:.3f} (artigo 0,48); μ*(f=1)={m_f1:.3f} (artigo 0,54); "
+                f"L_max={Lmax:.2f} km (artigo 142,05; erro {100*err_L:.2f}%)")
 
 
 def t_monotonia_distancia():

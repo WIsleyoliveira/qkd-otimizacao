@@ -55,6 +55,7 @@ function applyPreset(k) {
   $("#presetRef").textContent = p ? "Fonte dos dados: " + p.ref : "Parâmetros definidos manualmente.";
   if (!p) return;
   for (const [n, v] of Object.entries(p.params)) form.elements[n].value = v;
+  if (p.rep_rate_mhz) form.elements.rep_rate_mhz.value = p.rep_rate_mhz;
 }
 $("#preset").addEventListener("change", e => applyPreset(e.target.value));
 $$(".params input").forEach(i => i.addEventListener("input", () => { $("#preset").value = ""; $("#presetRef").textContent = "Parâmetros definidos manualmente."; }));

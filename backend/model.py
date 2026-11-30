@@ -120,13 +120,18 @@ class Params:
 PRESETS = {
     "GYS": {
         "label": "GYS — Gobby, Yuan & Shields (2004), 1550 nm",
-        "ref": "C. Gobby, Z. L. Yuan, A. J. Shields, Appl. Phys. Lett. 84, 3762 (2004)",
+        "ref": "C. Gobby, Z. L. Yuan, A. J. Shields, Appl. Phys. Lett. 84, 3762 (2004) — via Ma et al. (2005), Tab. 1",
         "params": dict(eta_bob=0.045, alpha=0.21, Y0=1.7e-6, e_d=0.033, f=1.22, q=0.5),
+        "rep_rate_mhz": 2.0,
+        # valores publicados em Ma et al. (2005): Sec. 3.1 e Fig. 2
+        "literatura": {"mu_star": 0.48, "mu_star_f1": 0.54, "L_max_km": 142.05},
     },
     "KTH": {
         "label": "KTH — Bourennane et al. (1999), 1550 nm",
-        "ref": "M. Bourennane et al., Opt. Express 4, 383 (1999)",
-        "params": dict(eta_bob=0.143, alpha=0.2, Y0=6e-5, e_d=0.01, f=1.22, q=0.5),
+        "ref": "M. Bourennane et al., Opt. Express 4, 383 (1999) — via Ma et al. (2005), Tab. 1",
+        "params": dict(eta_bob=0.143, alpha=0.2, Y0=4e-4, e_d=0.01, f=1.22, q=0.5),
+        "rep_rate_mhz": 0.1,
+        "literatura": {},
     },
 }
 
