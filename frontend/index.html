@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>QKD μ-Otimizador</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css" />
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <div class="logo">μ</div>
+      <div>
+        <h1>QKD μ-Otimizador</h1>
+        <p>Intensidade ótima do laser em distribuição quântica de chaves (BB84 + estados-isca)</p>
+      </div>
+    </div>
+    <span id="health" class="pill">conectando…</span>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab active" data-tab="sim">Simulador</button>
+    <button class="tab" data-tab="como">Como a solução foi escolhida</button>
+    <button class="tab" data-tab="testes">Validação &amp; Testes</button>
+    <button class="tab" data-tab="hist">Histórico</button>
+  </nav>
+
+  <main>
+    <!-- ================= SIMULADOR ================= -->
+    <section id="tab-sim" class="panel active">
+      <div class="persona card">
+        <div class="avatar">CM</div>
+        <div>
+          <h3>Carla Menezes <span class="muted">· Coordenadora de Segurança da Informação, Banco Horizonte (persona fictícia)</span></h3>
+          <p><b>Dor:</b> precisa interligar dois data centers por fibra óptica com chaves resistentes a computadores quânticos. O fornecedor entrega o equipamento de QKD, mas não diz <i>qual intensidade μ</i> usar: μ baixo gera chave lenta demais; μ alto abre brecha para o ataque de divisão de fótons.</p>
+          <p><b>Métrica de sucesso:</b> taxa de chave segura ≥ <b>1 kbps</b> no enlace e margem de distância conhecida antes de comprar a fibra.</p>
+        </div>
+      </div>
+
+      <div class="grid2">
+        <form id="form" class="card form" novalidate>
+          <h2>Dados do enlace</h2>
+          <label>Nome da simulação
+            <input name="nome" value="Enlace DC-Centro → DC-Norte" maxlength="120" />
+          </label>
+          <label>Conjunto de dados experimentais
+            <select name="preset" id="preset"></select>
+          </label>
+          <label>Distância da fibra, L <span class="val"><output id="Lout">50</output> km</span>
+            <input type="range" name="L" min="0" max="200" step="1" value="50" id="Lrange" />
+          </label>
+          <label>Taxa de repetição do laser (MHz)
+            <input name="rep_rate_mhz" type="number" step="any" value="10" min="0.001" />
+          </label>
+          <details>
+            <summary>Parâmetros físicos do equipamento</summary>
+            <div class="params">
+              <label>η<sub>Bob</sub> (eficiência do detector) <input name="eta_bob" type="number" step="any" /></label>
+              <label>α (perda, dB/km) <input name="alpha" type="number" step="any" /></label>
+              <label>Y<sub>0</sub> (contagem escura) <input name="Y0" type="number" step="any" /></label>
+              <label>e<sub>d</sub> (erro óptico) <input name="e_d" type="number" step="any" /></label>
+              <label>f (ineficiência da correção) <input name="f" type="number" step="any" /></label>
+              <label>q (fração de bases) <input name="q" type="number" step="any" /></label>
+            </div>
+          </details>
+          <div class="actions">
+            <button type="submit" class="btn primary" id="btnCalc">Calcular μ ótimo</button>
+            <label class="check"><input type="checkbox" name="salvar" checked /> salvar no histórico</label>
+          </div>
+          <div id="formErr" class="alert err" hidden></div>
+          <p class="ref" id="presetRef"></p>
+        </form>
+
+        <div class="results">
+          <div class="kpis">
+            <div class="kpi accent"><span>Intensidade ótima μ*</span><b id="k_mu">—</b><small>fótons/pulso</small></div>
+            <div class="kpi"><span>Taxa de chave segura</span><b id="k_rate">—</b><small id="k_rate_u">kbps</small></div>
+            <div class="kpi"><span>R(μ*)</span><b id="k_R">—</b><small>bits por pulso</small></div>
+            <div class="kpi"><span>Distância máxima</span><b id="k_L">—</b><small>km com chave &gt; 0</small></div>
+          </div>
+          <div id="reco" class="card reco muted">Preencha os dados e clique em <b>Calcular μ ótimo</b>.</div>
+          <div class="card chart"><h3>Taxa de chave R(μ) — onde está o máximo</h3><canvas id="chMu"></canvas></div>
+          <div class="card chart"><h3>Efeito da distância: R*(L) e μ*(L)</h3><canvas id="chL"></canvas></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= COMO ================= -->
+    <section id="tab-como" class="panel">
+      <div id="como" class="card prose"><p class="muted">Calcule uma simulação para ver a justificativa matemática passo a passo.</p></div>
+    </section>
+
+    <!-- ================= TESTES ================= -->
+    <section id="tab-testes" class="panel">
+      <div class="card">
+        <div class="row between">
+          <div>
+            <h2>Bateria de verificação</h2>
+            <p class="muted">Confere derivadas do SymPy, o método de Newton contra força bruta, o teste da 2ª derivada, a solução fechada, a validação com dados reais, a persistência e o tratamento de erros.</p>
+          </div>
+          <button class="btn primary" id="btnTest">Rodar todos os testes</button>
+        </div>
+        <div id="testSummary"></div>
+        <ul id="testList" class="tests"></ul>
+      </div>
+      <div class="card">
+        <h2>Validação com dados reais</h2>
+        <p class="muted">Parâmetros medidos em experimentos publicados (Ma et al., 2005, Tab. I). Para GYS o artigo reporta μ* em torno de 0,48 e alcance de ≈142 km com estados-isca.</p>
+        <button class="btn" id="btnVal">Calcular para todos os conjuntos</button>
+        <div class="tablewrap"><table id="valTable"></table></div>
+      </div>
+    </section>
+
+    <!-- ================= HISTÓRICO ================= -->
+    <section id="tab-hist" class="panel">
+      <div class="card">
+        <div class="row between wrap">
+          <h2>Simulações salvas (SQLite)</h2>
+          <div class="row">
+            <a class="btn" href="/api/exportar?formato=csv">Exportar CSV</a>
+            <a class="btn" href="/api/exportar?formato=json">Exportar JSON</a>
+            <label class="btn">Importar JSON<input type="file" id="imp" accept="application/json" hidden /></label>
+          </div>
+        </div>
+        <div id="histMsg"></div>
+        <div class="tablewrap"><table id="histTable"></table></div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>
