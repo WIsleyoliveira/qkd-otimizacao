@@ -40,8 +40,8 @@ CAPA = {
     "subtitulo": "Otimização com Cálculo 1 do protocolo BB84 com estados-isca, validada com dados experimentais",
     "autores": "Wisley Oliveira",
     "disciplina": "Cálculo I — Projeto de Otimização (PBL)",
-    "instituicao": "[Instituição]",
-    "professor": "[Professor(a)]",
+    "instituicao": "CESUPA",
+    "professor": "Pedro Giroto",
     "data": "Novembro de 2026",
     "repositorio": "https://github.com/WIsleyoliveira/qkd-otimizacao",
 }
@@ -335,7 +335,7 @@ br(6)
 P(CAPA["subtitulo"], "sub")
 br(12)
 P(f"<b>{CAPA['autores']}</b><br/>{CAPA['disciplina']} · {CAPA['instituicao']}<br/>"
-  f"Professor(a): {CAPA['professor']} · {CAPA['data']}<br/>"
+  f"Docente: {CAPA['professor']} · {CAPA['data']}<br/>"
   f"Repositório: <font color='{ACC}'>{CAPA['repositorio']}</font>", "meta")
 br(14)
 P(f"<b>Resumo.</b> A distribuição quântica de chaves (QKD) permite que duas partes compartilhem uma chave "
