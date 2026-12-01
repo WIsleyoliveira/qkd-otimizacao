@@ -70,7 +70,8 @@
             <button type="submit" class="btn primary" id="btnCalc">Calcular μ ótimo</button>
             <label class="check"><input type="checkbox" name="salvar" checked /> salvar no histórico</label>
           </div>
-          <div id="formErr" class="alert err" hidden></div>
+          <div id="formErr" class="alert err" role="alert" hidden></div>
+          <p class="ref" id="restored" hidden></p>
           <p class="ref" id="presetRef"></p>
         </form>
 
@@ -122,7 +123,7 @@
           <div class="row">
             <a class="btn" href="/api/exportar?formato=csv">Exportar CSV</a>
             <a class="btn" href="/api/exportar?formato=json">Exportar JSON</a>
-            <label class="btn">Importar JSON<input type="file" id="imp" accept="application/json" hidden /></label>
+            <label class="btn">Importar CSV ou JSON<input type="file" id="imp" accept=".json,.csv,application/json,text/csv" hidden /></label>
           </div>
         </div>
         <div id="histMsg"></div>

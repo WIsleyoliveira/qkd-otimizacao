@@ -505,12 +505,12 @@ bullets([
     "histórico (listar, detalhar, apagar), exportação CSV/JSON, importação JSON e /api/selftest.",
     "<b>SymPy:</b> as derivadas R′, R″, ∂²R/∂μ∂L, ∂²R/∂μ∂e<sub>d</sub> e ∂R/∂L são obtidas simbolicamente e convertidas em "
     "funções numéricas (lambdify); a solução fechada usa sympy.LambertW.",
-    "<b>Persistência:</b> SQLite (data/qkd.db), tabela simulacoes com entradas, resultados e um campo JSON com os detalhes.",
+    "<b>Persistência:</b> SQLite (data/qkd.db), tabela simulacoes com entradas, resultados e um campo JSON com os detalhes; o último cenário é restaurado ao atualizar a página, e o histórico é exportado e reimportado em CSV ou JSON.",
     "<b>Tratamento de erros e logs:</b> validação de faixas físicas (Pydantic e Params.validate) com mensagens em português "
-    "e HTTP 422; distâncias além do limite retornam “sem chave segura”; exceções e requisições vão para logs/app.log.",
+    "e HTTP 422, destacando o campo errado; distâncias além do limite retornam “sem chave segura”; exceções e requisições vão para logs/app.log.",
     "<b>Front-end:</b> HTML/JS com Chart.js e KaTeX; abas Simulador, “Como a solução foi escolhida”, Validação &amp; "
     "Testes e Histórico.",
-    "<b>Testes:</b> 17 testes pytest (modelo e API) e uma bateria de 11 verificações executável pela própria interface.",
+    "<b>Testes:</b> 21 testes pytest (modelo e API) e uma bateria de 11 verificações executável pela própria interface.",
 ])
 ui = os.path.join(FIG, "ui_simulador.jpg")
 if os.path.exists(ui):

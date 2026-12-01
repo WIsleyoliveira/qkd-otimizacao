@@ -44,14 +44,68 @@ async def value_error_handler(_: Request, exc: ValueError):
     return JSONResponse(status_code=422, content={"erro": str(exc)})
 
 
+# Nome amigável, unidade e explicação física de cada campo (usados nas mensagens de erro)
+CAMPOS = {
+    "L": ("Distância da fibra (L)", "km", "a distância não pode ser negativa e o modelo vai até 500 km"),
+    "eta_bob": ("Eficiência do detector (η_Bob)", "", "é uma probabilidade, entre 0 e 1"),
+    "alpha": ("Perda da fibra (α)", "dB/km", "fibras ópticas reais ficam entre 0,15 e 0,35 dB/km"),
+    "Y0": ("Contagem escura (Y₀)", "", "é uma probabilidade por pulso, tipicamente entre 10⁻⁷ e 10⁻³"),
+    "e_d": ("Erro óptico (e_d)", "", "com 50% ou mais de erro o canal não carrega informação"),
+    "f": ("Ineficiência da correção de erros (f)", "", "1 é o limite teórico; valores reais ficam entre 1,05 e 1,5"),
+    "q": ("Fração de bases compatíveis (q)", "", "no BB84 padrão é 0,5"),
+    "rep_rate_mhz": ("Taxa de repetição do laser", "MHz", "o laser precisa emitir pulsos (valor maior que zero)"),
+    "nome": ("Nome da simulação", "", "use no máximo 120 caracteres"),
+    "salvar": ("Opção salvar", "", "deve ser verdadeiro ou falso"),
+}
+
+
+def _num(x) -> str:
+    return f"{x:g}".replace(".", ",") if isinstance(x, (int, float)) else str(x)
+
+
+def mensagem_erro(e: dict) -> str:
+    """Traduz um erro do Pydantic para uma frase clara em português."""
+    loc = [str(x) for x in e.get("loc", []) if x != "body"]
+    chave = loc[-1] if loc else ""
+    nome, unidade, dica = CAMPOS.get(chave, (chave or "Dados enviados", "", ""))
+    u = f" {unidade}" if unidade else ""
+    ctx, tipo, valor = e.get("ctx") or {}, e.get("type", ""), e.get("input")
+    if tipo == "missing":
+        msg = f"{nome} não foi informado"
+    elif tipo in ("float_parsing", "float_type", "int_parsing", "int_type"):
+        msg = f"{nome} precisa ser um número (você digitou “{valor}”)"
+    elif tipo == "finite_number":
+        msg = f"{nome} precisa ser um número finito"
+    elif tipo == "greater_than_equal":
+        msg = f"{nome} deve ser maior ou igual a {_num(ctx.get('ge'))}{u} (você digitou {_num(valor)})"
+    elif tipo == "greater_than":
+        msg = f"{nome} deve ser maior que {_num(ctx.get('gt'))}{u} (você digitou {_num(valor)})"
+    elif tipo == "less_than_equal":
+        msg = f"{nome} deve ser no máximo {_num(ctx.get('le'))}{u} (você digitou {_num(valor)})"
+    elif tipo == "less_than":
+        msg = f"{nome} deve ser menor que {_num(ctx.get('lt'))}{u} (você digitou {_num(valor)})"
+    elif tipo == "string_too_long":
+        msg = f"{nome} é longo demais"
+    elif tipo in ("bool_parsing", "bool_type"):
+        msg = f"{nome} deve ser verdadeiro ou falso"
+    elif tipo in ("list_type", "dict_type", "model_type", "json_invalid"):
+        msg = "O formato dos dados enviados não é válido"
+    else:
+        msg = f"{nome} tem um valor inválido"
+    return f"{msg}: {dica}." if dica and tipo not in ("list_type", "dict_type", "model_type", "json_invalid") else f"{msg}."
+
+
 @app.exception_handler(RequestValidationError)
 async def validation_handler(_: Request, exc: RequestValidationError):
-    msgs = []
-    for e in exc.errors():
-        campo = ".".join(str(x) for x in e.get("loc", [])[1:]) or "corpo"
-        msgs.append(f"{campo}: {e.get('msg')}")
+    msgs = [mensagem_erro(e) for e in exc.errors()]
+    campos = sorted({str(e["loc"][-1]) for e in exc.errors() if e.get("loc") and str(e["loc"][-1]) in CAMPOS})
     log.warning("validação falhou: %s", msgs)
-    return JSONResponse(status_code=422, content={"erro": "Dados inválidos — " + "; ".join(msgs)})
+    return JSONResponse(status_code=422, content={"erro": " ".join(msgs), "erros": msgs, "campos": campos})
+
+
+@app.exception_handler(HTTPException)
+async def http_error_handler(_: Request, exc: HTTPException):
+    return JSONResponse(status_code=exc.status_code, content={"erro": str(exc.detail)})
 
 
 @app.exception_handler(Exception)
@@ -186,22 +240,61 @@ def exportar(formato: str = "csv"):
                              headers={"Content-Disposition": "attachment; filename=simulacoes.csv"})
 
 
-@app.post("/api/importar")
-def importar(registros: list[dict]):
-    obrig = {"nome", "L_km", "eta_bob", "alpha", "Y0", "e_d", "f", "q", "mu_otimo", "R_otimo"}
+OBRIG = ["nome", "L_km", "eta_bob", "alpha", "Y0", "e_d", "f", "q", "mu_otimo", "R_otimo"]
+NUMERICOS = ["L_km", "eta_bob", "alpha", "Y0", "e_d", "f", "q", "rep_rate_mhz", "mu_otimo", "R_otimo", "taxa_kbps",
+             "L_max_km"]
+
+
+def _importar(registros: list[dict]) -> dict:
+    """Valida e grava registros vindos de JSON ou CSV. Linhas com problema são puladas com explicação."""
     ok, erros = 0, []
-    for i, r in enumerate(registros):
-        falta = obrig - set(r)
-        if falta:
-            erros.append(f"registro {i}: faltam campos {sorted(falta)}")
+    for i, bruto in enumerate(registros, start=1):
+        if not isinstance(bruto, dict):
+            erros.append(f"Linha {i}: não é um registro de simulação.")
             continue
-        r.setdefault("rep_rate_mhz", 10)
-        r.setdefault("taxa_kbps", r["R_otimo"] * r["rep_rate_mhz"] * 1e3)
-        r.setdefault("viavel", int(r["R_otimo"] > 0))
+        r = {k: v for k, v in bruto.items() if k in db.COLUMNS and k != "id"}
+        falta = [c for c in OBRIG if r.get(c) in (None, "")]
+        if falta:
+            erros.append(f"Linha {i}: faltam os campos {', '.join(falta)}.")
+            continue
+        try:
+            for c in NUMERICOS:
+                if r.get(c) in (None, ""):
+                    r[c] = None
+                else:
+                    r[c] = float(str(r[c]).replace(",", "."))
+            r["rep_rate_mhz"] = r["rep_rate_mhz"] or 10.0
+            Params(L=r["L_km"], eta_bob=r["eta_bob"], alpha=r["alpha"], Y0=r["Y0"], e_d=r["e_d"], f=r["f"],
+                   q=r["q"]).validate()
+        except ValueError as e:
+            msg = str(e) if "deve" in str(e) else "há um valor que não é número."
+            erros.append(f"Linha {i} ({r.get('nome')}): {msg}")
+            continue
+        if r["taxa_kbps"] is None:
+            r["taxa_kbps"] = max(r["R_otimo"], 0) * r["rep_rate_mhz"] * 1e3
+        v = r.get("viavel")
+        r["viavel"] = int(str(v).strip().lower() in ("1", "true", "sim")) if v not in (None, "") else int(r["R_otimo"] > 0)
         db.insert(r)
         ok += 1
     log.info("importação: %d ok, %d erros", ok, len(erros))
     return {"importados": ok, "erros": erros}
+
+
+@app.post("/api/importar")
+def importar(registros: list[dict]):
+    return _importar(registros)
+
+
+@app.post("/api/importar-csv")
+async def importar_csv(request: Request):
+    try:
+        texto = (await request.body()).decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise HTTPException(400, detail="O arquivo não está em texto UTF-8. Exporte o CSV pelo próprio sistema.")
+    linhas = list(csv.DictReader(io.StringIO(texto)))
+    if not linhas:
+        raise HTTPException(400, detail="O arquivo CSV está vazio ou não tem a linha de cabeçalho.")
+    return _importar(linhas)
 
 
 @app.get("/api/selftest")

@@ -24,7 +24,11 @@ async function api(path, opts = {}) {
     throw new Error("Não foi possível conectar ao servidor. Ele está rodando?");
   }
   const body = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(body.erro || body.detail || `Erro HTTP ${r.status}`);
+  if (!r.ok) {
+    const e = new Error(body.erro || body.detail || `O servidor respondeu com erro ${r.status}.`);
+    e.campos = body.campos || [];
+    throw e;
+  }
   return body;
 }
 
@@ -44,6 +48,14 @@ async function init() {
     const sel = $("#preset");
     sel.innerHTML = Object.entries(PRESETS).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join("") + `<option value="">Personalizado</option>`;
     applyPreset("GYS");
+    // Após F5: restaura o último cenário salvo no banco (SQLite), se existir
+    const hist = await api("/api/simulacoes");
+    if (hist.length) {
+      const s = await api(`/api/simulacoes/${hist[0].id}`);
+      fillForm(s);
+      $("#restored").innerHTML = `Cenário restaurado do banco de dados: <b>#${s.id} · ${escapeHtml(s.nome)}</b> (salvo em ${new Date(s.criado_em).toLocaleString("pt-BR")}).`;
+      $("#restored").hidden = false;
+    }
     calc(false);
   } catch (e) {
     $("#health").textContent = "servidor offline"; $("#health").className = "pill err";
@@ -63,18 +75,38 @@ $("#Lrange").addEventListener("input", e => $("#Lout").textContent = e.target.va
 $("#Lrange").addEventListener("change", () => calc(false));
 
 // ---------- cálculo ----------
+const ROTULOS = {
+  L: "Distância da fibra", rep_rate_mhz: "Taxa de repetição do laser", eta_bob: "Eficiência do detector (η_Bob)",
+  alpha: "Perda da fibra (α)", Y0: "Contagem escura (Y₀)", e_d: "Erro óptico (e_d)",
+  f: "Ineficiência da correção (f)", q: "Fração de bases (q)",
+};
+function markBad(campos) {
+  for (const n of Object.keys(ROTULOS)) form.elements[n].classList.toggle("bad", campos.includes(n));
+  if (campos.some(n => !["L", "rep_rate_mhz"].includes(n))) $("details").open = true;
+}
 function readForm() {
   const f = form.elements, out = { nome: f.nome.value.trim() || "Simulação", preset: f.preset.value || null, salvar: f.salvar.checked };
   const bad = [];
-  for (const n of ["L", "rep_rate_mhz", "eta_bob", "alpha", "Y0", "e_d", "f", "q"]) {
-    const v = Number(String(f[n].value).replace(",", "."));
-    f[n].classList.toggle("bad", !isFinite(v) || f[n].value === "");
-    if (!isFinite(v) || f[n].value === "") bad.push(n); else out[n] = v;
+  for (const n of Object.keys(ROTULOS)) {
+    const raw = String(f[n].value).trim().replace(",", ".");
+    const v = Number(raw);
+    if (raw === "" || !isFinite(v)) bad.push(n); else out[n] = v;
   }
-  if (bad.length) throw new Error("Preencha com números válidos: " + bad.join(", "));
+  markBad(bad);
+  if (bad.length) {
+    const e = new Error("Preencha com um número válido: " + bad.map(n => ROTULOS[n]).join(", ") + ".");
+    e.campos = bad; throw e;
+  }
   return out;
 }
-function showErr(msg) { const e = $("#formErr"); e.textContent = msg; e.hidden = !msg; }
+function showErr(msg) {
+  const e = $("#formErr"); e.textContent = msg; e.hidden = !msg;
+  if (msg) {
+    const reco = $("#reco");
+    reco.classList.remove("muted"); reco.classList.add("bad");
+    reco.innerHTML = "<b>Não foi possível calcular.</b> Corrija o campo destacado em vermelho e clique em <b>Calcular μ ótimo</b> de novo. Os números abaixo são do último cálculo válido.";
+  }
+}
 
 form.addEventListener("submit", e => { e.preventDefault(); calc(); });
 
@@ -87,8 +119,8 @@ async function calc(save = true) {
   try {
     const r = await api("/api/otimizar", { method: "POST", body: JSON.stringify(body) });
     last = r; render(r);
-    if (r.id) toast(`Simulação #${r.id} salva no histórico`);
-  } catch (e) { showErr(e.message); }
+    if (r.id) toast(`Simulação #${r.id} salva no banco de dados — continua aqui mesmo após atualizar a página`);
+  } catch (e) { markBad(e.campos || []); showErr(e.message); }
   finally { btn.disabled = false; btn.textContent = "Calcular μ ótimo"; }
 }
 
@@ -256,21 +288,37 @@ $("#histTable").addEventListener("click", async e => {
   const tr = e.target.closest("tr[data-id]"); if (!tr) return;
   try {
     const s = await api(`/api/simulacoes/${tr.dataset.id}`);
-    const f = form.elements;
-    f.nome.value = s.nome; f.preset.value = s.preset || "";
-    for (const [n, k] of [["L", "L_km"], ["eta_bob", "eta_bob"], ["alpha", "alpha"], ["Y0", "Y0"], ["e_d", "e_d"], ["f", "f"], ["q", "q"], ["rep_rate_mhz", "rep_rate_mhz"]]) f[n].value = s[k];
-    $("#Lout").textContent = s.L_km;
+    fillForm(s);
+    $("#restored").innerHTML = `Cenário carregado do histórico: <b>#${s.id} · ${escapeHtml(s.nome)}</b>.`;
+    $("#restored").hidden = false;
     $$(".tab")[0].click(); calc(false);
   } catch (err) { toast(err.message); }
 });
+function fillForm(s) {
+  const f = form.elements;
+  f.nome.value = s.nome;
+  f.preset.value = PRESETS[s.preset] ? s.preset : "";
+  $("#presetRef").textContent = PRESETS[s.preset] ? "Fonte dos dados: " + PRESETS[s.preset].ref : "Parâmetros definidos manualmente.";
+  for (const [n, k] of [["L", "L_km"], ["eta_bob", "eta_bob"], ["alpha", "alpha"], ["Y0", "Y0"], ["e_d", "e_d"], ["f", "f"], ["q", "q"], ["rep_rate_mhz", "rep_rate_mhz"]]) f[n].value = s[k];
+  $("#Lout").textContent = s.L_km;
+  markBad([]);
+}
 $("#imp").addEventListener("change", async e => {
   const file = e.target.files[0]; if (!file) return;
   try {
-    const data = JSON.parse(await file.text());
-    if (!Array.isArray(data)) throw new Error("O arquivo deve conter uma lista JSON de simulações.");
-    const r = await api("/api/importar", { method: "POST", body: JSON.stringify(data) });
-    $("#histMsg").innerHTML = `<div class="alert ${r.erros.length ? "err" : "ok"}">${r.importados} registro(s) importado(s).${r.erros.length ? " Erros: " + r.erros.join("; ") : ""}</div>`;
-    loadHist();
+    const texto = await file.text();
+    let r;
+    if (file.name.toLowerCase().endsWith(".csv")) {
+      r = await api("/api/importar-csv", { method: "POST", headers: { "Content-Type": "text/csv" }, body: texto });
+    } else {
+      let data;
+      try { data = JSON.parse(texto); } catch { throw new Error("o arquivo não é um JSON válido. Use um arquivo exportado pelo próprio sistema (.json ou .csv)."); }
+      if (!Array.isArray(data)) throw new Error("o arquivo deve conter uma lista de simulações, como a gerada por “Exportar JSON”.");
+      r = await api("/api/importar", { method: "POST", body: JSON.stringify(data) });
+    }
+    const erros = r.erros.length ? `<br>${r.erros.length} linha(s) ignorada(s):<br>• ${r.erros.map(escapeHtml).join("<br>• ")}` : "";
+    await loadHist();
+    $("#histMsg").innerHTML = `<div class="alert ${r.importados ? "ok" : "err"}"><b>${r.importados} simulação(ões) importada(s)</b> de ${escapeHtml(file.name)}.${erros}</div>`;
   } catch (err) { $("#histMsg").innerHTML = `<div class="alert err">Falha na importação: ${escapeHtml(err.message)}</div>`; }
   e.target.value = "";
 });

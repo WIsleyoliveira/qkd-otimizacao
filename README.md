@@ -98,7 +98,7 @@ curl -X POST localhost:8765/api/otimizar -H "Content-Type: application/json" \
 | GET | `/api/simulacoes` · `/api/simulacoes/{id}` | lista ou detalha simulações |
 | DELETE | `/api/simulacoes/{id}` | remove uma simulação |
 | GET | `/api/exportar?formato=csv\|json` | exporta o histórico |
-| POST | `/api/importar` | importa uma lista JSON de simulações |
+| POST | `/api/importar` · `/api/importar-csv` | importa simulações em JSON ou CSV |
 | GET | `/api/selftest` | roda a bateria de verificação |
 | GET | `/api/presets` · `/api/formulas` | dados reais e fórmulas em LaTeX |
 
@@ -106,7 +106,7 @@ curl -X POST localhost:8765/api/otimizar -H "Content-Type: application/json" \
 
 ```bash
 python -m scripts.experimentos_sympy   # imprime derivadas e gera data/experimentos.csv
-python -m pytest -q                    # 17 testes: modelo + API
+python -m pytest -q                    # 21 testes: modelo + API
 ```
 
 O arquivo `backend/model.py` contém todo o modelo simbólico. Para explorar no terminal:
@@ -151,13 +151,15 @@ Tabela `simulacoes` (SQLite, `data/qkd.db`):
 | viavel | INTEGER | 1 se R\* > 0 |
 | detalhes_json | TEXT | iterações de Newton, modelo simplificado, sensibilidade |
 
-**Importar e exportar:** use os botões da aba Histórico ou as rotas `/api/exportar` e `/api/importar`.
+**Importar e exportar:** use os botões da aba Histórico (Exportar CSV, Exportar JSON, Importar CSV ou JSON) ou as rotas `/api/exportar`, `/api/importar` (JSON) e `/api/importar-csv` (texto CSV). Os dois formatos exportados podem ser reimportados diretamente. Linhas com valores fisicamente impossíveis são ignoradas, com uma explicação em português.
+
+**Persistência após F5:** as simulações ficam no SQLite. Ao atualizar a página, o último cenário salvo é restaurado automaticamente no formulário.
 O JSON exportado pode ser reimportado diretamente. Para importar, cada registro precisa de
 `nome, L_km, eta_bob, alpha, Y0, e_d, f, q, mu_otimo, R_otimo`.
 
 ## 10. Tratamento de erros e logs
 
-- As entradas são validadas pelo Pydantic e pelo `Params.validate()`. Uma entrada inválida devolve HTTP 422 com mensagem em português.
+- As entradas são validadas pelo Pydantic e pelo `Params.validate()`. Uma entrada inválida devolve HTTP 422 com uma mensagem clara em português, que diz o campo, o limite, o valor digitado e o motivo físico. Exemplo: "Erro óptico (e_d) deve ser menor que 0,5 (você digitou 0,7): com 50% ou mais de erro o canal não carrega informação." A interface destaca o campo em vermelho.
 - Quando a distância passa do limite, o sistema informa "sem chave segura" e mostra o alcance máximo.
 - Qualquer exceção é registrada em `logs/app.log` e devolvida como erro 500 amigável. Todas as requisições também são registradas.
 

@@ -99,19 +99,19 @@ class Params:
     def validate(self):
         errs = []
         if not (0 <= self.L <= 500):
-            errs.append("Distância L deve estar entre 0 e 500 km.")
+            errs.append("Distância da fibra (L) deve estar entre 0 e 500 km.")
         if not (0 < self.eta_bob <= 1):
-            errs.append("η_Bob deve estar em (0, 1].")
+            errs.append("Eficiência do detector (η_Bob) deve ser maior que 0 e no máximo 1, pois é uma probabilidade.")
         if not (0 <= self.alpha <= 1):
-            errs.append("α deve estar entre 0 e 1 dB/km.")
+            errs.append("Perda da fibra (α) deve estar entre 0 e 1 dB/km.")
         if not (0 < self.Y0 < 0.01):
-            errs.append("Y0 deve estar em (0, 0,01).")
+            errs.append("Contagem escura (Y₀) deve ser maior que 0 e menor que 0,01.")
         if not (0 < self.e_d < 0.5):
-            errs.append("e_d deve estar em (0, 0,5) — acima de 50% não há informação.")
+            errs.append("Erro óptico (e_d) deve ser maior que 0 e menor que 0,5: com 50% ou mais de erro não há informação.")
         if not (1 <= self.f <= 2):
-            errs.append("f deve estar entre 1 e 2.")
+            errs.append("Ineficiência da correção de erros (f) deve estar entre 1 e 2.")
         if not (0 < self.q <= 1):
-            errs.append("q deve estar em (0, 1].")
+            errs.append("Fração de bases compatíveis (q) deve ser maior que 0 e no máximo 1.")
         if errs:
             raise ValueError(" ".join(errs))
 
